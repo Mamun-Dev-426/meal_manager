@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "919758477891",
+    "project_id": "meal-manager-ea7e0",
+    "storage_bucket": "meal-manager-ea7e0.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:919758477891:android:aaa5caff497f528f8952f6",
+        "android_client_info": {
+          "package_name": "com.example.meal_manager"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyD7xLRMjXOFX2jcpbfYEodXxWUFpDoVUxs"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
