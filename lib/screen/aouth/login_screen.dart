@@ -3,8 +3,10 @@ import 'package:flutter/material.dart';
 
 import '../../constants/app_colour.dart';
 import '../../service/auth_service.dart';
+import '../Home_screen/home_screen.dart';
 import 'forgot_pass_screen.dart';
 import 'register_screen.dart';
+
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
 
@@ -28,13 +30,7 @@ class _LoginScreenState extends State<LoginScreen> {
   Future<void> login() async {
     if (emailController.text.trim().isEmpty ||
         passwordController.text.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text("Please fill in all fields"),
-          duration: Duration(seconds: 2),
-          backgroundColor: Colors.white,
-        ),
-      );
+      showMessage("Please fill in all fields");
       return;
     }
 
@@ -50,16 +46,16 @@ class _LoginScreenState extends State<LoginScreen> {
 
       if (!mounted) return;
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text("Login successful"),
-          duration: Duration(seconds: 2),
-          backgroundColor: Colors.white,
+      // Navigate Directly to Home Screen
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(
+          builder: (context) => const HomeScreen(),
         ),
+            (route) => false,
       );
     } catch (e) {
       if (!mounted) return;
-
       showMessage(e.toString());
     } finally {
       if (mounted) {
@@ -79,6 +75,24 @@ class _LoginScreenState extends State<LoginScreen> {
         behavior: SnackBarBehavior.floating,
       ),
     );
+  }
+
+  // Register Navigation
+  Future<void> openRegisterScreen() async {
+    final result = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (context) => const RegisterScreen(),
+      ),
+    );
+
+    if (!mounted) return;
+
+    if (result == true) {
+      showMessage(
+        'Account created successfully. Please login.',
+      );
+    }
   }
 
   // Custom TextField
@@ -324,15 +338,7 @@ class _LoginScreenState extends State<LoginScreen> {
               // Register Navigation
               Center(
                 child: TextButton(
-                  onPressed: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) =>
-                        const RegisterScreen(),
-                      ),
-                    );
-                  },
+                  onPressed: openRegisterScreen,
                   child: const Text.rich(
                     TextSpan(
                       text: "Don't have an account? ",

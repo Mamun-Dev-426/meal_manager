@@ -25,7 +25,7 @@ class AuthService {
 
       final user = credential.user!;
 
-      // Save user information in Firestore
+      // Save User Information in Firestore
       await _firestore.collection('users').doc(user.uid).set({
         'uid': user.uid,
         'name': name.trim(),
@@ -33,9 +33,14 @@ class AuthService {
         'createdAt': FieldValue.serverTimestamp(),
       });
 
+      // Sign Out After Successful Registration
+      await _auth.signOut();
+
       return credential;
     } on FirebaseAuthException catch (e) {
       throw Exception(e.message ?? 'Registration failed');
+    } catch (e) {
+      throw Exception(e.toString());
     }
   }
 
@@ -72,3 +77,4 @@ class AuthService {
     }
   }
 }
+

@@ -59,9 +59,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
       if (!mounted) return;
 
-      showMessage('Account created successfully');
-
-      Navigator.pop(context);
+      // Return to Login Screen after successful registration
+      Navigator.pop(context, true);
     } catch (e) {
       if (!mounted) return;
       showMessage(e.toString());
@@ -104,18 +103,14 @@ class _RegisterScreenState extends State<RegisterScreen> {
         hintStyle: const TextStyle(
           color: AppColors.secondaryText,
         ),
-
         prefixIcon: Icon(
           icon,
           color: AppColors.secondaryText,
         ),
-
         suffixIcon: isPassword || isConfirmPassword
             ? IconButton(
           icon: Icon(
-            obscure
-                ? Icons.visibility_off
-                : Icons.visibility,
+            obscure ? Icons.visibility_off : Icons.visibility,
             color: AppColors.secondaryText,
           ),
           onPressed: () {
@@ -130,23 +125,16 @@ class _RegisterScreenState extends State<RegisterScreen> {
           },
         )
             : null,
-
         filled: true,
         fillColor: AppColors.card,
-
-        // Normal Border
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
           borderSide: BorderSide.none,
         ),
-
-        // Enabled Border
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
           borderSide: BorderSide.none,
         ),
-
-        // Focused Green Border
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
           borderSide: const BorderSide(

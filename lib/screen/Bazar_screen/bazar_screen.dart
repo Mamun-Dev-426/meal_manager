@@ -1,6 +1,8 @@
 
 import 'package:flutter/material.dart';
+
 import '../../constants/app_colour.dart';
+import '../../service/house_service.dart';
 
 class BazarScreen extends StatefulWidget {
   const BazarScreen({super.key});
@@ -10,6 +12,8 @@ class BazarScreen extends StatefulWidget {
 }
 
 class _BazarScreenState extends State<BazarScreen> {
+  final HouseService houseService = HouseService();
+
   final TextEditingController descriptionController =
   TextEditingController();
 
@@ -18,23 +22,77 @@ class _BazarScreenState extends State<BazarScreen> {
 
   DateTime selectedDate = DateTime.now();
 
-  final List<Map<String, dynamic>> bazarList = [];
+  String currentUserRole = '';
+  bool isRoleLoading = true;
+  bool isSaving = false;
+  bool isDeleting = false;
 
-  double get totalBazar {
-    double total = 0;
+  Stream<List<Map<String, dynamic>>>? bazarStream;
 
-    for (var item in bazarList) {
-      total += item['amount'];
-    }
+  bool get isOwner => currentUserRole == 'owner';
 
-    return total;
+  @override
+  void initState() {
+    super.initState();
+
+    bazarStream = houseService.getBazarRecords();
+
+    loadUserRole();
   }
 
+  // Load Current User Role
+  Future<void> loadUserRole() async {
+    try {
+      final role = await houseService.getCurrentUserRole();
+
+      if (!mounted) return;
+
+      setState(() {
+        currentUserRole = role.toLowerCase();
+        isRoleLoading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+
+      setState(() {
+        currentUserRole = 'member';
+        isRoleLoading = false;
+      });
+    }
+  }
+
+  // Permission Message
+  void showPermissionMessage() {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Only Owner can manage Bazar!'),
+        duration: Duration(seconds: 2),
+      ),
+    );
+  }
+
+  // Show Message
+  void showErrorMessage(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        duration: const Duration(seconds: 3),
+      ),
+    );
+  }
+
+  // Formatted Date
   String get formattedDate {
     return '${selectedDate.day}/${selectedDate.month}/${selectedDate.year}';
   }
 
+  // Pick Date
   Future<void> pickDate() async {
+    if (!isOwner) {
+      showPermissionMessage();
+      return;
+    }
+
     final DateTime? picked = await showDatePicker(
       context: context,
       initialDate: selectedDate,
@@ -53,47 +111,155 @@ class _BazarScreenState extends State<BazarScreen> {
       },
     );
 
-    if (picked != null) {
+    if (picked != null && mounted) {
       setState(() {
         selectedDate = picked;
       });
     }
   }
 
-  void addBazar() {
+  // Add Bazar to Firebase
+  Future<void> addBazar() async {
+    if (!isOwner) {
+      showPermissionMessage();
+      return;
+    }
+
+    if (isSaving) return;
+
     final description = descriptionController.text.trim();
     final amount = double.tryParse(amountController.text.trim());
 
     if (description.isEmpty || amount == null || amount <= 0) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please enter valid details'),
-          duration: Duration(seconds: 2),
-        ),
-      );
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("Please enter valid details"),duration: Duration(seconds: 2),));
       return;
     }
 
     setState(() {
-      bazarList.insert(0, {
-        'description': description,
-        'amount': amount,
-        'date': selectedDate,
-      });
+      isSaving = true;
+    });
+
+    try {
+      await houseService.addBazar(
+        description: description,
+        amount: amount,
+        date: selectedDate,
+      );
+
+      if (!mounted) return;
 
       descriptionController.clear();
       amountController.clear();
-      selectedDate = DateTime.now();
-    });
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Bazar added successfully'),
-        duration: Duration(seconds: 2),
-      ),
-    );
+      setState(() {
+        selectedDate = DateTime.now();
+      });
+
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("Bazar Added Successfully")));
+    } catch (e) {
+      if (!mounted) return;
+
+      showErrorMessage(
+        e.toString().replaceFirst('Exception: ', ''),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          isSaving = false;
+        });
+      }
+    }
   }
 
+  // Delete Confirmation Dialog
+  Future<void> confirmDeleteBazar(String bazarId) async {
+    if (!isOwner) {
+      showPermissionMessage();
+      return;
+    }
+
+    if (isDeleting) return;
+
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          backgroundColor: AppColors.card,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(15),
+          ),
+          title: const Text(
+            'Delete Bazar?',
+            style: TextStyle(
+              color: AppColors.white,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          content: const Text(
+            'Are you sure you want to delete this bazar record?',
+            style: TextStyle(
+              color: AppColors.secondaryText,
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () {
+                Navigator.pop(dialogContext, false);
+              },
+              child: const Text(
+                'Cancel',
+                style: TextStyle(
+                  color: AppColors.secondaryText,
+                ),
+              ),
+            ),
+            TextButton(
+              onPressed: () {
+                Navigator.pop(dialogContext, true);
+              },
+              child: const Text(
+                'Delete',
+                style: TextStyle(
+                  color: Colors.redAccent,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (confirm != true || !mounted) return;
+
+    setState(() {
+      isDeleting = true;
+    });
+
+    try {
+      await houseService.deleteBazar(
+        bazarId: bazarId,
+      );
+
+      if (!mounted) return;
+
+      showErrorMessage('Bazar deleted successfully');
+    } catch (e) {
+      if (!mounted) return;
+
+      showErrorMessage(
+        e.toString().replaceFirst('Exception: ', ''),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          isDeleting = false;
+        });
+      }
+    }
+  }
+
+  // Custom Text Field
   Widget customTextField({
     required String hint,
     required IconData icon,
@@ -103,6 +269,8 @@ class _BazarScreenState extends State<BazarScreen> {
     return TextField(
       controller: controller,
       keyboardType: keyboardType,
+      readOnly: !isOwner,
+      onTap: !isOwner ? showPermissionMessage : null,
       style: const TextStyle(
         color: AppColors.white,
         fontSize: 14,
@@ -124,7 +292,7 @@ class _BazarScreenState extends State<BazarScreen> {
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide.none,
+          borderSide: BorderSide(color: AppColors.primary.withValues(alpha: 0.45)),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
@@ -137,13 +305,16 @@ class _BazarScreenState extends State<BazarScreen> {
     );
   }
 
+  // Bazar History Card
   Widget buildBazarCard(Map<String, dynamic> item) {
-    final DateTime date = item['date'];
+    final DateTime date = item['date'] as DateTime;
+    final double amount = (item['amount'] as num).toDouble();
 
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(15),
       decoration: BoxDecoration(
+        border: Border.all(color: AppColors.primary.withValues(alpha: 0.45)),
         color: AppColors.card,
         borderRadius: BorderRadius.circular(13),
       ),
@@ -168,7 +339,7 @@ class _BazarScreenState extends State<BazarScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  item['description'],
+                  item['description']?.toString() ?? '',
                   style: const TextStyle(
                     color: AppColors.white,
                     fontSize: 15,
@@ -190,13 +361,34 @@ class _BazarScreenState extends State<BazarScreen> {
           ),
 
           Text(
-            '৳ ${item['amount'].toStringAsFixed(2)}',
+            '৳ ${amount.toStringAsFixed(2)}',
             style: const TextStyle(
               color: AppColors.primary,
               fontSize: 15,
               fontWeight: FontWeight.bold,
             ),
           ),
+
+          // Delete Option - Owner Only
+          if (isOwner) ...[
+            const SizedBox(width: 5),
+
+            IconButton(
+              onPressed: isDeleting
+                  ? null
+                  : () {
+                confirmDeleteBazar(
+                  item['id'].toString(),
+                );
+              },
+              icon: const Icon(
+                Icons.delete_outline,
+                color: Colors.redAccent,
+                size: 22,
+              ),
+              tooltip: 'Delete Bazar',
+            ),
+          ],
         ],
       ),
     );
@@ -211,8 +403,20 @@ class _BazarScreenState extends State<BazarScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (isRoleLoading) {
+      return Scaffold(
+        backgroundColor: AppColors.background,
+        body: const Center(
+          child: CircularProgressIndicator(
+            color: AppColors.primary,
+          ),
+        ),
+      );
+    }
+
     return Scaffold(
       backgroundColor: AppColors.background,
+
       appBar: AppBar(
         toolbarHeight: 60,
         backgroundColor: AppColors.background,
@@ -227,227 +431,279 @@ class _BazarScreenState extends State<BazarScreen> {
         ),
       ),
 
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(18),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Total Bazar Card
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: AppColors.card,
-                borderRadius: BorderRadius.circular(15),
-                border: Border.all(
-                  color: AppColors.primary.withValues(alpha: 0.25),
+      body: StreamBuilder<List<Map<String, dynamic>>>(
+        stream: bazarStream,
+        builder: (context, snapshot) {
+          if (snapshot.hasError) {
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(20),
+                child: Text(
+                  snapshot.error
+                      .toString()
+                      .replaceFirst('Exception: ', ''),
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    color: AppColors.secondaryText,
+                    fontSize: 14,
+                  ),
                 ),
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Row(
+            );
+          }
+
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(
+              child: CircularProgressIndicator(
+                color: AppColors.primary,
+              ),
+            );
+          }
+
+          final List<Map<String, dynamic>> bazarList =
+              snapshot.data ?? [];
+
+          double totalBazar = 0;
+
+          for (final item in bazarList) {
+            totalBazar +=
+                (item['amount'] as num?)?.toDouble() ?? 0;
+          }
+
+          return SingleChildScrollView(
+            padding: const EdgeInsets.all(18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Total Bazar Card
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: AppColors.card,
+                    borderRadius: BorderRadius.circular(15),
+                    border: Border.all(
+                      color: AppColors.primary.withValues(alpha: 0.25),
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Icon(
-                        Icons.shopping_basket_outlined,
-                        color: AppColors.primary,
+                      const Row(
+                        children: [
+                          Icon(
+                            Icons.shopping_basket_outlined,
+                            color: AppColors.primary,
+                          ),
+                          SizedBox(width: 9),
+                          Text(
+                            'Total Bazar',
+                            style: TextStyle(
+                              color: AppColors.secondaryText,
+                              fontSize: 14,
+                            ),
+                          ),
+                        ],
                       ),
-                      SizedBox(width: 9),
+
+                      const SizedBox(height: 12),
+
                       Text(
-                        'Total Bazar',
-                        style: TextStyle(
-                          color: AppColors.secondaryText,
-                          fontSize: 14,
+                        '৳ ${totalBazar.toStringAsFixed(2)}',
+                        style: const TextStyle(
+                          color: AppColors.primary,
+                          fontSize: 28,
+                          fontWeight: FontWeight.bold,
                         ),
                       ),
                     ],
                   ),
-
-                  const SizedBox(height: 12),
-
-                  Text(
-                    '৳ ${totalBazar.toStringAsFixed(2)}',
-                    style: const TextStyle(
-                      color: AppColors.primary,
-                      fontSize: 28,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-
-            const SizedBox(height: 20),
-
-            // Add Bazar Title
-            const Text(
-              'Add New Bazar',
-              style: TextStyle(
-                color: AppColors.white,
-                fontSize: 19,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-
-            const SizedBox(height: 15),
-
-            // Description
-            const Text(
-              'Description',
-              style: TextStyle(
-                color: AppColors.primary,
-                fontSize: 13,
-              ),
-            ),
-
-            const SizedBox(height: 8),
-
-            customTextField(
-              hint: 'Example: Rice, Oil, Vegetables',
-              icon: Icons.description_outlined,
-              controller: descriptionController,
-            ),
-
-            const SizedBox(height: 12),
-
-            // Amount
-            const Text(
-              'Amount',
-              style: TextStyle(
-                color: AppColors.primary,
-                fontSize: 13,
-              ),
-            ),
-
-            const SizedBox(height: 8),
-
-            customTextField(
-              hint: 'Enter amount',
-              icon: Icons.currency_exchange,
-              controller: amountController,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-              ),
-            ),
-
-            const SizedBox(height: 12),
-
-            // Date
-            const Text(
-              'Bazar Date',
-              style: TextStyle(
-                color: AppColors.primary,
-                fontSize: 13,
-              ),
-            ),
-
-            const SizedBox(height: 8),
-
-            InkWell(
-              onTap: pickDate,
-              borderRadius: BorderRadius.circular(12),
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: AppColors.card,
-                  borderRadius: BorderRadius.circular(12),
                 ),
-                child: Row(
-                  children: [
-                    const Icon(
-                      Icons.calendar_month,
-                      color: AppColors.primary,
-                    ),
 
-                    const SizedBox(width: 12),
+                const SizedBox(height: 20),
 
-                    Text(
-                      formattedDate,
-                      style: const TextStyle(
-                        color: AppColors.white,
-                        fontSize: 14,
-                      ),
-                    ),
-
-                    const Spacer(),
-
-                    const Icon(
-                      Icons.keyboard_arrow_down,
-                      color: AppColors.secondaryText,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-
-            const SizedBox(height: 20),
-
-            // Add Button
-            SizedBox(
-              width: double.infinity,
-              height: 52,
-              child: ElevatedButton.icon(
-                onPressed: addBazar,
-                icon: const Icon(Icons.add),
-                label: const Text(
-                  'Add Bazar',
+                // Add Bazar Title
+                const Text(
+                  'Add New Bazar',
                   style: TextStyle(
-                    fontSize: 15,
+                    color: AppColors.white,
+                    fontSize: 19,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  foregroundColor: Colors.black,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+
+                const SizedBox(height: 15),
+
+                // Description
+                const Text(
+                  'Description',
+                  style: TextStyle(
+                    color: AppColors.primary,
+                    fontSize: 13,
                   ),
                 ),
-              ),
-            ),
 
-            const SizedBox(height: 20),
+                const SizedBox(height: 8),
 
-            // Bazar History
-            const Text(
-              'Bazar History',
-              style: TextStyle(
-                color: AppColors.white,
-                fontSize: 19,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
+                customTextField(
+                  hint: 'Example: Rice, Oil, Vegetables',
+                  icon: Icons.description_outlined,
+                  controller: descriptionController,
+                ),
 
-            const SizedBox(height: 15),
+                const SizedBox(height: 12),
 
-            if (bazarList.isEmpty)
-              const Center(
-                child: Padding(
-                  padding: EdgeInsets.all(25),
-                  child: Column(
-                    children: [
-                      Icon(
-                        Icons.receipt_long_outlined,
-                        color: AppColors.secondaryText,
-                        size: 45,
-                      ),
-                      SizedBox(height: 10),
-                      Text(
-                        'No Bazar Records Yet',
-                        style: TextStyle(
-                          color: AppColors.secondaryText,
-                          fontSize: 14,
+                // Amount
+                const Text(
+                  'Amount',
+                  style: TextStyle(
+                    color: AppColors.primary,
+                    fontSize: 13,
+                  ),
+                ),
+
+                const SizedBox(height: 8),
+
+                customTextField(
+                  hint: 'Enter amount',
+                  icon: Icons.currency_exchange,
+                  controller: amountController,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                ),
+
+                const SizedBox(height: 12),
+
+                // Date
+                const Text(
+                  'Bazar Date',
+                  style: TextStyle(
+                    color: AppColors.primary,
+                    fontSize: 13,
+                  ),
+                ),
+
+                const SizedBox(height: 8),
+
+                InkWell(
+                  onTap: pickDate,
+                  borderRadius: BorderRadius.circular(12),
+                  child: Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: AppColors.card,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.calendar_month,
+                          color: AppColors.primary,
                         ),
-                      ),
-                    ],
+
+                        const SizedBox(width: 12),
+
+                        Text(
+                          formattedDate,
+                          style: const TextStyle(
+                            color: AppColors.white,
+                            fontSize: 14,
+                          ),
+                        ),
+
+                        const Spacer(),
+
+                        const Icon(
+                          Icons.keyboard_arrow_down,
+                          color: AppColors.secondaryText,
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-              )
-            else
-              ...bazarList.map((item) => buildBazarCard(item)),
-          ],
-        ),
+
+                const SizedBox(height: 20),
+
+                // Add Button
+                SizedBox(
+                  width: double.infinity,
+                  height: 52,
+                  child: ElevatedButton.icon(
+                    onPressed: isSaving ? null : addBazar,
+                    icon: isSaving
+                        ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.black,
+                      ),
+                    )
+                        : const Icon(Icons.add),
+                    label: Text(
+                      isSaving ? 'Saving...' : 'Add Bazar',
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.primary,
+                      foregroundColor: Colors.black,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                  ),
+                ),
+
+                const SizedBox(height: 20),
+
+                // Bazar History
+                const Text(
+                  'Bazar History',
+                  style: TextStyle(
+                    color: AppColors.white,
+                    fontSize: 19,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+
+                const SizedBox(height: 15),
+
+                if (bazarList.isEmpty)
+                  const Center(
+                    child: Padding(
+                      padding: EdgeInsets.all(25),
+                      child: Column(
+                        children: [
+                          Icon(
+                            Icons.receipt_long_outlined,
+                            color: AppColors.secondaryText,
+                            size: 45,
+                          ),
+                          SizedBox(height: 10),
+                          Text(
+                            'No Bazar Records Yet',
+                            style: TextStyle(
+                              color: AppColors.secondaryText,
+                              fontSize: 14,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                else
+                  ...bazarList.map(
+                        (item) => buildBazarCard(item),
+                  ),
+              ],
+            ),
+          );
+        },
       ),
     );
   }

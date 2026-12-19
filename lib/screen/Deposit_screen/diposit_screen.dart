@@ -1,6 +1,8 @@
 
 import 'package:flutter/material.dart';
+
 import '../../constants/app_colour.dart';
+import '../../service/house_service.dart';
 
 class DepositScreen extends StatefulWidget {
   const DepositScreen({super.key});
@@ -10,28 +12,71 @@ class DepositScreen extends StatefulWidget {
 }
 
 class _DepositScreenState extends State<DepositScreen> {
+  final HouseService houseService = HouseService();
+
   final TextEditingController nameController = TextEditingController();
   final TextEditingController amountController = TextEditingController();
 
   DateTime selectedDate = DateTime.now();
 
-  List<Map<String, dynamic>> depositList = [];
+  String currentUserRole = 'member';
+  bool isRoleLoading = true;
+  bool isSaving = false;
 
-  double get totalDeposit {
+  late Stream<List<Map<String, dynamic>>> depositStream;
+
+  bool get isOwner => currentUserRole == 'owner';
+
+  @override
+  void initState() {
+    super.initState();
+
+    depositStream = houseService.getDepositRecords();
+
+    loadUserRole();
+  }
+
+  // Load Current User Role
+  Future<void> loadUserRole() async {
+    try {
+      final role = await houseService.getCurrentUserRole();
+
+      if (!mounted) return;
+
+      setState(() {
+        currentUserRole = role.toLowerCase();
+        isRoleLoading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+
+      setState(() {
+        currentUserRole = 'member';
+        isRoleLoading = false;
+      });
+    }
+  }
+
+  // Calculate Total Deposit
+  double calculateTotal(List<Map<String, dynamic>> deposits) {
     double total = 0;
 
-    for (var deposit in depositList) {
-      total += deposit['amount'];
+    for (final deposit in deposits) {
+      total += (deposit['amount'] as num).toDouble();
     }
 
     return total;
   }
 
+  // Format Date
   String get formattedDate {
     return '${selectedDate.day}/${selectedDate.month}/${selectedDate.year}';
   }
 
+  // Select Date
   Future<void> selectDate() async {
+    if (!isOwner) return;
+
     final DateTime? picked = await showDatePicker(
       context: context,
       initialDate: selectedDate,
@@ -57,41 +102,154 @@ class _DepositScreenState extends State<DepositScreen> {
     }
   }
 
-  void addDeposit() {
-    String name = nameController.text.trim();
-    double? amount = double.tryParse(amountController.text.trim());
+  // Add Deposit
+  Future<void> addDeposit() async {
+    if (!isOwner || isSaving) return;
+
+    final String name = nameController.text.trim();
+
+    final double? amount =
+    double.tryParse(amountController.text.trim());
 
     if (name.isEmpty || amount == null || amount <= 0) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Please enter valid information'),duration: Duration(seconds: 2),
+          content: Text('Please enter valid information'),
+          duration: Duration(seconds: 2),
         ),
       );
       return;
     }
 
     setState(() {
-      depositList.insert(0, {
-        'name': name,
-        'amount': amount,
-        'date': selectedDate,
+      isSaving = true;
+    });
+
+    try {
+      await houseService.addDeposit(
+        name: name,
+        amount: amount,
+        date: selectedDate,
+      );
+
+      if (!mounted) return;
+
+      nameController.clear();
+      amountController.clear();
+
+      setState(() {
+        selectedDate = DateTime.now();
+        isSaving = false;
       });
-    });
 
-    nameController.clear();
-    amountController.clear();
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Deposit added successfully'),
+          duration: Duration(seconds: 2),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
 
-    setState(() {
-      selectedDate = DateTime.now();
-    });
+      setState(() {
+        isSaving = false;
+      });
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Deposit added successfully'),duration: Duration(seconds: 2),
-      ),
-    );
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Failed to add deposit: $e'),
+          duration: const Duration(seconds: 3),
+        ),
+      );
+    }
   }
 
+  // Delete Deposit
+  Future<void> deleteDeposit(Map<String, dynamic> deposit) async {
+    if (!isOwner) return;
+
+    final String? depositId = deposit['id']?.toString();
+
+    if (depositId == null || depositId.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Deposit ID not found'),
+        ),
+      );
+      return;
+    }
+
+    final bool? confirm = await showDialog<bool>(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          backgroundColor: AppColors.card,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
+          title: const Text(
+            'Delete Deposit?',
+            style: TextStyle(
+              color: Colors.white,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          content: const Text(
+            'Are you sure you want to delete this deposit?',
+            style: TextStyle(color: Colors.white70),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () {
+                Navigator.pop(context, false);
+              },
+              child: const Text(
+                'Cancel',
+                style: TextStyle(color: Colors.white70),
+              ),
+            ),
+            TextButton(
+              onPressed: () {
+                Navigator.pop(context, true);
+              },
+              child: const Text(
+                'Delete',
+                style: TextStyle(color: Colors.redAccent),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (confirm != true) return;
+
+    try {
+      await houseService.deleteDeposit(
+        depositId: depositId,
+      );
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Deposit deleted successfully'),
+          duration: Duration(seconds: 2),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Failed to delete deposit: $e'),
+          duration: const Duration(seconds: 3),
+        ),
+      );
+    }
+  }
+
+  // Custom Text Field
   Widget customTextField({
     required String hint,
     required IconData icon,
@@ -104,8 +262,14 @@ class _DepositScreenState extends State<DepositScreen> {
       style: const TextStyle(color: Colors.white),
       decoration: InputDecoration(
         hintText: hint,
-        hintStyle: const TextStyle(color: Colors.grey,fontSize: 14),
-        prefixIcon: Icon(icon, color: AppColors.primary),
+        hintStyle: const TextStyle(
+          color: Colors.grey,
+          fontSize: 14,
+        ),
+        prefixIcon: Icon(
+          icon,
+          color: AppColors.primary,
+        ),
         filled: true,
         fillColor: AppColors.card,
         border: OutlineInputBorder(
@@ -114,7 +278,9 @@ class _DepositScreenState extends State<DepositScreen> {
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: AppColors.secondaryText),
+          borderSide: const BorderSide(
+            color: AppColors.secondaryText,
+          ),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
@@ -127,68 +293,257 @@ class _DepositScreenState extends State<DepositScreen> {
     );
   }
 
+  // Deposit History Card - Updated UI
   Widget buildDepositCard(Map<String, dynamic> deposit) {
-    DateTime date = deposit['date'];
+    final DateTime date = deposit['date'] as DateTime;
+
+    final double amount =
+    (deposit['amount'] as num).toDouble();
 
     return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(15),
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: AppColors.card,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.secondaryText),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: AppColors.primary.withOpacity(0.16),
+          width: 1,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.15),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
       ),
       child: Row(
         children: [
+          // Deposit Icon
           Container(
-            height: 45,
-            width: 45,
+            height: 52,
+            width: 52,
             decoration: BoxDecoration(
               color: AppColors.primary.withOpacity(0.12),
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(15),
             ),
             child: const Icon(
               Icons.account_balance_wallet_outlined,
               color: AppColors.primary,
+              size: 26,
             ),
           ),
 
-          const SizedBox(width: 12),
+          const SizedBox(width: 14),
 
+          // Deposit Information
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  deposit['name'],
+                  deposit['name']?.toString() ?? '',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     color: Colors.white,
                     fontSize: 15,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
-                const SizedBox(height: 5),
-                Text(
-                  '${date.day}/${date.month}/${date.year}',
-                  style: const TextStyle(
-                    color: AppColors.secondaryText,
-                    fontSize: 12,
-                  ),
+
+                const SizedBox(height: 8),
+
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.calendar_today_outlined,
+                      size: 13,
+                      color: AppColors.secondaryText,
+                    ),
+
+                    const SizedBox(width: 6),
+
+                    Text(
+                      '${date.day}/${date.month}/${date.year}',
+                      style: const TextStyle(
+                        color: AppColors.secondaryText,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
           ),
 
-          Text(
-            '+ ৳${(deposit['amount'] as double).toStringAsFixed(2)}',
-            style: const TextStyle(
-              color: AppColors.primary,
-              fontSize: 15,
-              fontWeight: FontWeight.bold,
-            ),
+          const SizedBox(width: 8),
+
+          // Amount and Delete
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 7,
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.primary.withOpacity(0.10),
+                  borderRadius: BorderRadius.circular(9),
+                ),
+                child: Text(
+                  '+ ৳${amount.toStringAsFixed(2)}',
+                  style: const TextStyle(
+                    color: AppColors.primary,
+                    fontSize: 14,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+
+              if (isOwner) ...[
+                const SizedBox(height: 10),
+
+                InkWell(
+                  onTap: () => deleteDeposit(deposit),
+                  borderRadius: BorderRadius.circular(9),
+                  child: Container(
+                    padding: const EdgeInsets.all(7),
+                    decoration: BoxDecoration(
+                      color: Colors.redAccent.withOpacity(0.10),
+                      borderRadius: BorderRadius.circular(9),
+                    ),
+                    child: const Icon(
+                      Icons.delete_outline,
+                      color: Colors.redAccent,
+                      size: 19,
+                    ),
+                  ),
+                ),
+              ],
+            ],
           ),
         ],
       ),
+    );
+  }
+
+  // Add Deposit Section
+  Widget buildAddDepositSection() {
+    if (!isOwner) return const SizedBox.shrink();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'Add Deposit',
+          style: TextStyle(
+            color: Colors.white,
+            fontSize: 18,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+
+        const SizedBox(height: 12),
+
+        customTextField(
+          hint: 'Enter member name',
+          icon: Icons.person_outline,
+          controller: nameController,
+        ),
+
+        const SizedBox(height: 15),
+
+        customTextField(
+          hint: 'Enter amount',
+          icon: Icons.currency_exchange,
+          controller: amountController,
+          keyboardType: const TextInputType.numberWithOptions(
+            decimal: true,
+          ),
+        ),
+
+        const SizedBox(height: 15),
+
+        // Date Picker
+        InkWell(
+          onTap: selectDate,
+          borderRadius: BorderRadius.circular(12),
+          child: Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: AppColors.card,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: AppColors.secondaryText,
+              ),
+            ),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.calendar_month,
+                  color: AppColors.primary,
+                ),
+
+                const SizedBox(width: 12),
+
+                Text(
+                  formattedDate,
+                  style: const TextStyle(
+                    color: Colors.white,
+                  ),
+                ),
+
+                const Spacer(),
+
+                const Icon(
+                  Icons.keyboard_arrow_down,
+                  color: Colors.white,
+                ),
+              ],
+            ),
+          ),
+        ),
+
+        const SizedBox(height: 18),
+
+        // Add Button
+        SizedBox(
+          width: double.infinity,
+          height: 52,
+          child: ElevatedButton(
+            onPressed: isSaving ? null : addDeposit,
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.primary,
+              foregroundColor: Colors.black,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+            child: isSaving
+                ? const SizedBox(
+              height: 22,
+              width: 22,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: Colors.black,
+              ),
+            )
+                : const Text(
+              'Add Deposit',
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+        ),
+
+        const SizedBox(height: 22),
+      ],
     );
   }
 
@@ -199,6 +554,7 @@ class _DepositScreenState extends State<DepositScreen> {
     super.dispose();
   }
 
+  // Main Build
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -218,182 +574,147 @@ class _DepositScreenState extends State<DepositScreen> {
       ),
 
       body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-
-              // Total Deposit Card
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(22),
-                decoration: BoxDecoration(
-                  color: AppColors.card,
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(
-                    color: AppColors.primary.withOpacity(0.5),
+        child: isRoleLoading
+            ? const Center(
+          child: CircularProgressIndicator(
+            color: AppColors.primary,
+          ),
+        )
+            : StreamBuilder<List<Map<String, dynamic>>>(
+          stream: depositStream,
+          builder: (context, snapshot) {
+            if (snapshot.hasError) {
+              return Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: Text(
+                    'Error loading deposits:\n${snapshot.error}',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      color: Colors.white,
+                    ),
                   ),
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Row(
+              );
+            }
+
+            if (snapshot.connectionState ==
+                ConnectionState.waiting &&
+                !snapshot.hasData) {
+              return const Center(
+                child: CircularProgressIndicator(
+                  color: AppColors.primary,
+                ),
+              );
+            }
+
+            final deposits = snapshot.data ?? [];
+
+            final totalDeposit =
+            calculateTotal(deposits);
+
+            return SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Total Deposit Card
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(22),
+                    decoration: BoxDecoration(
+                      color: AppColors.card,
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(
+                        color: AppColors.primary.withOpacity(0.5),
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Icon(
-                          Icons.account_balance_wallet,
-                          color: AppColors.primary,
+                        const Row(
+                          children: [
+                            Icon(
+                              Icons.account_balance_wallet,
+                              color: AppColors.primary,
+                            ),
+
+                            SizedBox(width: 10),
+
+                            Text(
+                              'Total Deposit',
+                              style: TextStyle(
+                                color: AppColors.secondaryText,
+                                fontSize: 14,
+                              ),
+                            ),
+                          ],
                         ),
-                        SizedBox(width: 10),
+
+                        const SizedBox(height: 15),
+
                         Text(
-                          'Total Deposit',
-                          style: TextStyle(
-                            color: AppColors.secondaryText,
-                            fontSize: 14,
+                          '৳${totalDeposit.toStringAsFixed(2)}',
+                          style: const TextStyle(
+                            color: AppColors.primary,
+                            fontSize: 30,
+                            fontWeight: FontWeight.bold,
                           ),
                         ),
                       ],
                     ),
+                  ),
 
-                    const SizedBox(height: 15),
+                  const SizedBox(height: 20),
 
-                    Text(
-                      '৳${totalDeposit.toStringAsFixed(2)}',
-                      style: const TextStyle(
-                        color: AppColors.primary,
-                        fontSize: 30,
-                        fontWeight: FontWeight.bold,
+                  // Owner Only Add Deposit Section
+                  buildAddDepositSection(),
+
+                  // Member Message
+                  if (!isOwner)
+                    const Padding(
+                      padding: EdgeInsets.only(bottom: 20),
+                      child: Text(
+                        'Only Owner can add deposits.',
+                        style: TextStyle(
+                          color: AppColors.secondaryText,
+                          fontSize: 13,
+                        ),
                       ),
                     ),
-                  ],
-                ),
-              ),
 
-              const SizedBox(height: 20),
-
-              // Add Deposit Section
-              const Text(
-                'Add Deposit',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-
-              const SizedBox(height: 12),
-
-              customTextField(
-                hint: 'Enter member name',
-                icon: Icons.person_outline,
-                controller: nameController,
-              ),
-
-              const SizedBox(height: 15),
-
-              customTextField(
-                hint: 'Enter amount',
-                icon: Icons.currency_exchange,
-                controller: amountController,
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
-              ),
-
-              const SizedBox(height: 15),
-
-              // Date Picker
-              InkWell(
-                onTap: selectDate,
-                borderRadius: BorderRadius.circular(12),
-                child: Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: AppColors.card,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: AppColors.secondaryText,
-                    ),
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(
-                        Icons.calendar_month,
-                        color: AppColors.primary,
-                      ),
-                      const SizedBox(width: 12),
-                      Text(
-                        formattedDate,
-                        style: const TextStyle(color: Colors.white),
-                      ),
-                      const Spacer(),
-                      const Icon(
-                        Icons.keyboard_arrow_down,
-                        color: Colors.white,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-
-              const SizedBox(height: 18),
-
-              // Add Button
-              SizedBox(
-                width: double.infinity,
-                height: 52,
-                child: ElevatedButton(
-                  onPressed: addDeposit,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    foregroundColor: Colors.black,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                  child: const Text(
-                    'Add Deposit',
+                  // Deposit History
+                  const Text(
+                    'Deposit History',
                     style: TextStyle(
-                      fontSize: 16,
+                      color: Colors.white,
+                      fontSize: 18,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
-                ),
-              ),
 
-              const SizedBox(height: 22),
+                  const SizedBox(height: 15),
 
-              // Deposit History
-              const Text(
-                'Deposit History',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-
-              const SizedBox(height: 15),
-
-              if (depositList.isEmpty)
-                const Center(
-                  child: Padding(
-                    padding: EdgeInsets.all(25),
-                    child: Text(
-                      'No deposit records yet',
-                      style: TextStyle(
-                        color: AppColors.secondaryText,
+                  if (deposits.isEmpty)
+                    const Center(
+                      child: Padding(
+                        padding: EdgeInsets.all(25),
+                        child: Text(
+                          'No deposit records yet',
+                          style: TextStyle(
+                            color: AppColors.secondaryText,
+                          ),
+                        ),
                       ),
+                    )
+                  else
+                    ...deposits.map(
+                          (deposit) => buildDepositCard(deposit),
                     ),
-                  ),
-                )
-              else
-                ...depositList.map(
-                      (deposit) => buildDepositCard(deposit),
-                ),
-            ],
-          ),
+                ],
+              ),
+            );
+          },
         ),
       ),
     );

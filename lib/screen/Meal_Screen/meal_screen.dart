@@ -1,6 +1,8 @@
 
 import 'package:flutter/material.dart';
+
 import '../../constants/app_colour.dart';
+import '../../service/house_service.dart';
 
 class MealsScreen extends StatefulWidget {
   final List<Map<String, String>> members;
@@ -15,10 +17,19 @@ class MealsScreen extends StatefulWidget {
 }
 
 class _MealsScreenState extends State<MealsScreen> {
+  final HouseService houseService = HouseService();
+
   DateTime selectedDate = DateTime.now();
   DateTime selectedMonth = DateTime.now();
 
-  final Map<String, Map<String, Map<String, int>>> mealRecords = {};
+  late Stream<List<Map<String, dynamic>>> mealStream;
+  late Future<String> roleFuture;
+
+  String currentUserRole = 'member';
+
+  Map<String, Map<String, int>> dailyRecords = {};
+
+  final Set<String> updatingMeals = {};
 
   final List<String> mealTypes = [
     'Breakfast',
@@ -32,17 +43,34 @@ class _MealsScreenState extends State<MealsScreen> {
     Icons.nightlight_outlined,
   ];
 
-  String get dateKey =>
-      '${selectedDate.year}-${selectedDate.month}-${selectedDate.day}';
+  @override
+  void initState() {
+    super.initState();
 
-  String get monthName {
-    const months = [
-      'January', 'February', 'March', 'April',
-      'May', 'June', 'July', 'August',
-      'September', 'October', 'November', 'December',
-    ];
+    mealStream = houseService.getDailyMealRecords(selectedDate);
+    roleFuture = houseService.getCurrentUserRole();
 
-    return '${months[selectedMonth.month - 1]} ${selectedMonth.year}';
+    roleFuture.then((role) async {
+      final normalizedRole = role.toLowerCase();
+
+      if (mounted) {
+        setState(() {
+          currentUserRole = normalizedRole;
+        });
+      }
+
+      if (normalizedRole == 'owner') {
+        try {
+          await houseService.ensureDailyMeals();
+        } catch (e) {
+          if (mounted) {
+            showMessage(
+              e.toString().replaceFirst('Exception: ', ''),
+            );
+          }
+        }
+      }
+    });
   }
 
   String get formattedDate {
@@ -55,16 +83,16 @@ class _MealsScreenState extends State<MealsScreen> {
       'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
       'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
     ];
+
     return months[month - 1];
   }
 
-  // Member number is used as a unique key.
-  // If number is unavailable, member name is used.
   String memberId(Map<String, String> member) {
-    final number = member['number']?.trim() ?? '';
-    final name = member['name']?.trim() ?? '';
-
-    return number.isNotEmpty ? number : name;
+    return member['uid']?.trim().isNotEmpty == true
+        ? member['uid']!.trim()
+        : member['number']?.trim().isNotEmpty == true
+        ? member['number']!.trim()
+        : member['name']?.trim() ?? '';
   }
 
   String memberName(Map<String, String> member) {
@@ -76,15 +104,12 @@ class _MealsScreenState extends State<MealsScreen> {
   Map<String, int> getMealData(Map<String, String> member) {
     final id = memberId(member);
 
-    mealRecords.putIfAbsent(dateKey, () => {});
-
-    mealRecords[dateKey]!.putIfAbsent(id, () => {
-      'Breakfast': 0,
-      'Lunch': 0,
-      'Dinner': 0,
-    });
-
-    return mealRecords[dateKey]![id]!;
+    return dailyRecords[id] ??
+        {
+          'Breakfast': 0,
+          'Lunch': 0,
+          'Dinner': 0,
+        };
   }
 
   int memberTotal(Map<String, String> member) {
@@ -96,40 +121,89 @@ class _MealsScreenState extends State<MealsScreen> {
   int get totalBreakfast {
     return widget.members.fold(
       0,
-          (sum, member) => sum + (getMealData(member)['Breakfast'] ?? 0),
+          (sum, member) =>
+      sum + (getMealData(member)['Breakfast'] ?? 0),
     );
   }
 
   int get totalLunch {
     return widget.members.fold(
       0,
-          (sum, member) => sum + (getMealData(member)['Lunch'] ?? 0),
+          (sum, member) =>
+      sum + (getMealData(member)['Lunch'] ?? 0),
     );
   }
 
   int get totalDinner {
     return widget.members.fold(
       0,
-          (sum, member) => sum + (getMealData(member)['Dinner'] ?? 0),
+          (sum, member) =>
+      sum + (getMealData(member)['Dinner'] ?? 0),
     );
   }
 
-  int get totalMeals =>
-      totalBreakfast + totalLunch + totalDinner;
+  int get totalMeals => totalBreakfast + totalLunch + totalDinner;
 
-  void updateMeal(
+  Future<void> updateMeal(
       Map<String, String> member,
       String type,
       int value,
-      ) {
-    setState(() {
-      final data = getMealData(member);
-      final current = data[type] ?? 0;
+      ) async {
+    if (currentUserRole != 'owner') return;
 
-      if (current + value >= 0) {
-        data[type] = current + value;
-      }
+    final uid = member['uid']?.trim() ?? '';
+
+    if (uid.isEmpty) {
+      showMessage('Member ID not found');
+      return;
+    }
+
+    final updateKey = '${uid}_$type';
+
+    if (updatingMeals.contains(updateKey)) return;
+
+    final current = getMealData(member)[type] ?? 0;
+
+    if (current + value < 0) return;
+
+    setState(() {
+      updatingMeals.add(updateKey);
     });
+
+    try {
+      await houseService.updateMealCount(
+        date: selectedDate,
+        memberUid: uid,
+        memberName: memberName(member),
+        mealType: type,
+        change: value,
+      );
+    } catch (e) {
+      if (mounted) {
+        showMessage(
+          e.toString().replaceFirst('Exception: ', ''),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          updatingMeals.remove(updateKey);
+        });
+      }
+    }
+  }
+
+  void showMessage(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: AppColors.card,
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+        ),
+      ),
+    );
   }
 
   void changeMonth(int value) {
@@ -144,6 +218,9 @@ class _MealsScreenState extends State<MealsScreen> {
         selectedMonth.month,
         1,
       );
+
+      dailyRecords = {};
+      mealStream = houseService.getDailyMealRecords(selectedDate);
     });
   }
 
@@ -170,9 +247,13 @@ class _MealsScreenState extends State<MealsScreen> {
       setState(() {
         selectedDate = picked;
         selectedMonth = DateTime(picked.year, picked.month);
+        dailyRecords = {};
+        mealStream = houseService.getDailyMealRecords(selectedDate);
       });
     }
   }
+
+  // HEADER
 
   Widget buildHeader() {
     return Column(
@@ -182,98 +263,59 @@ class _MealsScreenState extends State<MealsScreen> {
           'Daily Meals',
           style: TextStyle(
             color: Colors.white,
-            fontSize: 23,
+            fontSize: 24,
             fontWeight: FontWeight.bold,
+            letterSpacing: 0.2,
           ),
         ),
-        const SizedBox(height: 5),
+        const SizedBox(height: 6),
         const Text(
           'Manage your daily meal entries',
           style: TextStyle(
             color: AppColors.secondaryText,
             fontSize: 13,
+            letterSpacing: 0.2,
           ),
         ),
       ],
     );
   }
 
-  Widget buildMonthSelector() {
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: 8,
-        vertical: 7,
-      ),
-      decoration: BoxDecoration(
-        color: AppColors.card,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: AppColors.secondaryText.withValues(alpha: 0.14),
-        ),
-      ),
-      child: Row(
-        children: [
-          IconButton(
-            onPressed: () => changeMonth(-1),
-            icon: const Icon(
-              Icons.chevron_left,
-              color: AppColors.secondaryText,
-            ),
-          ),
-          const Spacer(),
-          const Icon(
-            Icons.calendar_month_outlined,
-            color: AppColors.primary,
-            size: 20,
-          ),
-          const SizedBox(width: 10),
-          Text(
-            monthName,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 15,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          const Spacer(),
-          IconButton(
-            onPressed: () => changeMonth(1),
-            icon: const Icon(
-              Icons.chevron_right,
-              color: AppColors.secondaryText,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+  // DATE SELECTOR
 
   Widget buildDateSelector() {
     return InkWell(
       onTap: pickDate,
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(16),
       child: Container(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.all(15),
         decoration: BoxDecoration(
           color: AppColors.card,
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(16),
           border: Border.all(
-            color: AppColors.secondaryText.withValues(alpha: 0.14),
+            color: AppColors.secondaryText.withValues(alpha: 0.12),
           ),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.12),
+              blurRadius: 12,
+              offset: const Offset(0, 4),
+            ),
+          ],
         ),
         child: Row(
           children: [
             Container(
-              height: 42,
-              width: 42,
+              height: 46,
+              width: 46,
               decoration: BoxDecoration(
                 color: AppColors.primary.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(13),
               ),
               child: const Icon(
-                Icons.calendar_today_outlined,
+                Icons.calendar_month_rounded,
                 color: AppColors.primary,
-                size: 20,
+                size: 22,
               ),
             ),
             const SizedBox(width: 13),
@@ -288,7 +330,7 @@ class _MealsScreenState extends State<MealsScreen> {
                       fontSize: 11,
                     ),
                   ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: 5),
                   Text(
                     formattedDate,
                     style: const TextStyle(
@@ -301,8 +343,9 @@ class _MealsScreenState extends State<MealsScreen> {
               ),
             ),
             const Icon(
-              Icons.keyboard_arrow_down,
-              color: AppColors.secondaryText,
+              Icons.keyboard_arrow_down_rounded,
+              color: AppColors.primary,
+              size: 25,
             ),
           ],
         ),
@@ -310,72 +353,93 @@ class _MealsScreenState extends State<MealsScreen> {
     );
   }
 
+  // OWNER / MEMBER STATUS
+
   Widget buildEntryStatus() {
+    final isOwner = currentUserRole == 'owner';
+
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(
-        horizontal: 14,
-        vertical: 12,
+        horizontal: 15,
+        vertical: 13,
       ),
       decoration: BoxDecoration(
         color: AppColors.primary.withValues(alpha: 0.07),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(14),
         border: Border.all(
-          color: AppColors.primary.withValues(alpha: 0.16),
+          color: AppColors.primary.withValues(alpha: 0.18),
         ),
       ),
-      child: const Row(
+      child: Row(
         children: [
           Icon(
-            Icons.lock_open_rounded,
+            isOwner
+                ? Icons.lock_open_rounded
+                : Icons.visibility_outlined,
             color: AppColors.primary,
-            size: 18,
+            size: 19,
           ),
-          SizedBox(width: 10),
-          Text(
-            'Open for meal entries',
-            style: TextStyle(
-              color: AppColors.primary,
-              fontSize: 13,
-              fontWeight: FontWeight.w500,
+          const SizedBox(width: 11),
+          Expanded(
+            child: Text(
+              isOwner
+                  ? 'Open for meal entries'
+                  : 'View meal entries only',
+              style: const TextStyle(
+                color: AppColors.primary,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
-          Spacer(),
-          Icon(
-            Icons.circle,
-            color: AppColors.primary,
-            size: 8,
+          Container(
+            height: 8,
+            width: 8,
+            decoration: const BoxDecoration(
+              color: AppColors.primary,
+              shape: BoxShape.circle,
+            ),
           ),
         ],
       ),
     );
   }
 
+  // SUMMARY CARD
+
   Widget buildSummary() {
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(17),
       decoration: BoxDecoration(
         color: AppColors.card,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(18),
         border: Border.all(
-          color: AppColors.primary.withValues(alpha: 0.22),
+          color: AppColors.primary.withValues(alpha: 0.20),
         ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.12),
+            blurRadius: 14,
+            offset: const Offset(0, 5),
+          ),
+        ],
       ),
       child: Column(
         children: [
           Row(
             children: [
               Container(
-                height: 42,
-                width: 42,
+                height: 44,
+                width: 44,
                 decoration: BoxDecoration(
                   color: AppColors.primary.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(13),
                 ),
                 child: const Icon(
-                  Icons.restaurant_menu,
+                  Icons.restaurant_menu_rounded,
                   color: AppColors.primary,
-                  size: 21,
+                  size: 22,
                 ),
               ),
               const SizedBox(width: 12),
@@ -393,13 +457,13 @@ class _MealsScreenState extends State<MealsScreen> {
                 '$totalMeals',
                 style: const TextStyle(
                   color: AppColors.primary,
-                  fontSize: 29,
+                  fontSize: 30,
                   fontWeight: FontWeight.bold,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 17),
+          const SizedBox(height: 18),
           Row(
             children: [
               Expanded(
@@ -435,12 +499,12 @@ class _MealsScreenState extends State<MealsScreen> {
   Widget summaryItem(String title, IconData icon, int count) {
     return Container(
       padding: const EdgeInsets.symmetric(
-        vertical: 13,
+        vertical: 14,
         horizontal: 3,
       ),
       decoration: BoxDecoration(
         color: AppColors.background,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(13),
         border: Border.all(
           color: AppColors.secondaryText.withValues(alpha: 0.12),
         ),
@@ -452,21 +516,22 @@ class _MealsScreenState extends State<MealsScreen> {
             color: AppColors.primary,
             size: 21,
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 9),
           Text(
             title,
             textAlign: TextAlign.center,
             style: const TextStyle(
               color: AppColors.secondaryText,
               fontSize: 10,
+              fontWeight: FontWeight.w500,
             ),
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 7),
           Text(
             '$count',
             style: const TextStyle(
               color: Colors.white,
-              fontSize: 20,
+              fontSize: 21,
               fontWeight: FontWeight.bold,
             ),
           ),
@@ -475,34 +540,43 @@ class _MealsScreenState extends State<MealsScreen> {
     );
   }
 
+  // MEMBER CARD
+
   Widget buildMemberCard(Map<String, String> member) {
     final name = memberName(member);
     final data = getMealData(member);
 
     return Container(
       margin: const EdgeInsets.only(bottom: 13),
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(15),
       decoration: BoxDecoration(
         color: AppColors.card,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(17),
         border: Border.all(
-          color: AppColors.secondaryText.withValues(alpha: 0.14),
+          color: AppColors.secondaryText.withValues(alpha: 0.13),
         ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.10),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
       ),
       child: Column(
         children: [
           Row(
             children: [
               Container(
-                height: 42,
-                width: 42,
+                height: 44,
+                width: 44,
                 decoration: BoxDecoration(
                   color: AppColors.primary.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(13),
                 ),
                 child: Center(
                   child: Text(
-                    name[0].toUpperCase(),
+                    name.isNotEmpty ? name[0].toUpperCase() : '?',
                     style: const TextStyle(
                       color: AppColors.primary,
                       fontSize: 19,
@@ -526,12 +600,15 @@ class _MealsScreenState extends State<MealsScreen> {
               ),
               Container(
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 11,
-                  vertical: 7,
+                  horizontal: 12,
+                  vertical: 8,
                 ),
                 decoration: BoxDecoration(
                   color: AppColors.primary.withValues(alpha: 0.10),
                   borderRadius: BorderRadius.circular(20),
+                  border: Border.all(
+                    color: AppColors.primary.withValues(alpha: 0.15),
+                  ),
                 ),
                 child: Text(
                   '${memberTotal(member)} Meal',
@@ -544,7 +621,7 @@ class _MealsScreenState extends State<MealsScreen> {
               ),
             ],
           ),
-          const SizedBox(height: 15),
+          const SizedBox(height: 16),
           Row(
             children: List.generate(3, (index) {
               final type = mealTypes[index];
@@ -569,22 +646,28 @@ class _MealsScreenState extends State<MealsScreen> {
     );
   }
 
+  // MEAL COUNTER
+
   Widget buildMealCounter(
       Map<String, String> member,
       String type,
       IconData icon,
       int count,
       ) {
+    final isOwner = currentUserRole == 'owner';
+    final updateKey = '${memberId(member)}_$type';
+    final isUpdating = updatingMeals.contains(updateKey);
+
     return Container(
       padding: const EdgeInsets.symmetric(
-        vertical: 12,
+        vertical: 13,
         horizontal: 2,
       ),
       decoration: BoxDecoration(
         color: AppColors.background,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(13),
         border: Border.all(
-          color: AppColors.secondaryText.withValues(alpha: 0.13),
+          color: AppColors.secondaryText.withValues(alpha: 0.12),
         ),
       ),
       child: Column(
@@ -592,43 +675,54 @@ class _MealsScreenState extends State<MealsScreen> {
           Icon(
             icon,
             color: AppColors.primary,
-            size: 20,
+            size: 21,
           ),
-          const SizedBox(height: 7),
+          const SizedBox(height: 8),
           Text(
             type,
             textAlign: TextAlign.center,
             style: const TextStyle(
               color: AppColors.secondaryText,
               fontSize: 10,
-              fontWeight: FontWeight.w500,
+              fontWeight: FontWeight.w600,
             ),
           ),
-          const SizedBox(height: 9),
+          const SizedBox(height: 10),
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              counterButton(
-                icon: Icons.remove,
-                onTap: () => updateMeal(member, type, -1),
-                enabled: count > 0,
-              ),
-              const SizedBox(width: 5),
-              Text(
+              if (isOwner)
+                counterButton(
+                  icon: Icons.remove_rounded,
+                  onTap: () => updateMeal(member, type, -1),
+                  enabled: count > 0 && !isUpdating,
+                ),
+              if (isOwner) const SizedBox(width: 5),
+              isUpdating
+                  ? const SizedBox(
+                height: 17,
+                width: 17,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: AppColors.primary,
+                ),
+              )
+                  : Text(
                 '$count',
                 style: const TextStyle(
                   color: Colors.white,
-                  fontSize: 16,
+                  fontSize: 17,
                   fontWeight: FontWeight.bold,
                 ),
               ),
-              const SizedBox(width: 5),
-              counterButton(
-                icon: Icons.add,
-                onTap: () => updateMeal(member, type, 1),
-                enabled: true,
-                active: true,
-              ),
+              if (isOwner) const SizedBox(width: 5),
+              if (isOwner)
+                counterButton(
+                  icon: Icons.add_rounded,
+                  onTap: () => updateMeal(member, type, 1),
+                  enabled: !isUpdating,
+                  active: true,
+                ),
             ],
           ),
         ],
@@ -645,17 +739,117 @@ class _MealsScreenState extends State<MealsScreen> {
     return InkWell(
       onTap: enabled ? onTap : null,
       borderRadius: BorderRadius.circular(20),
-      child: Icon(
-        icon,
-        size: 19,
-        color: active
-            ? AppColors.primary
-            : enabled
-            ? AppColors.secondaryText
-            : AppColors.secondaryText.withValues(alpha: 0.3),
+      child: Container(
+        height: 25,
+        width: 25,
+        decoration: BoxDecoration(
+          color: active
+              ? AppColors.primary.withValues(alpha: 0.12)
+              : Colors.transparent,
+          shape: BoxShape.circle,
+        ),
+        child: Icon(
+          icon,
+          size: 17,
+          color: active
+              ? AppColors.primary
+              : enabled
+              ? AppColors.secondaryText
+              : AppColors.secondaryText.withValues(alpha: 0.3),
+        ),
       ),
     );
   }
+
+  // MAIN BODY
+
+  Widget buildMealBody() {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 25),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          buildHeader(),
+          const SizedBox(height: 20),
+
+          buildDateSelector(),
+          const SizedBox(height: 13),
+
+          buildEntryStatus(),
+          const SizedBox(height: 20),
+
+          buildSummary(),
+          const SizedBox(height: 24),
+
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'Member Meal Entries',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+              Text(
+                '${widget.members.length} Members',
+                style: const TextStyle(
+                  color: AppColors.secondaryText,
+                  fontSize: 12,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 13),
+
+          if (widget.members.isEmpty)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(25),
+              decoration: BoxDecoration(
+                color: AppColors.card,
+                borderRadius: BorderRadius.circular(15),
+                border: Border.all(
+                  color: AppColors.secondaryText.withValues(alpha: 0.12),
+                ),
+              ),
+              child: const Column(
+                children: [
+                  Icon(
+                    Icons.people_outline,
+                    color: AppColors.secondaryText,
+                    size: 36,
+                  ),
+                  SizedBox(height: 10),
+                  Text(
+                    'No Members Found',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  SizedBox(height: 5),
+                  Text(
+                    'Add members from the Member List first.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: AppColors.secondaryText,
+                      fontSize: 12,
+                    ),
+                  ),
+                ],
+              ),
+            )
+          else
+            ...widget.members.map(buildMemberCard),
+        ],
+      ),
+    );
+  }
+
+  // SCREEN
 
   @override
   Widget build(BuildContext context) {
@@ -664,6 +858,7 @@ class _MealsScreenState extends State<MealsScreen> {
       appBar: AppBar(
         backgroundColor: AppColors.background,
         elevation: 0,
+        scrolledUnderElevation: 0,
         leading: IconButton(
           onPressed: () => Navigator.pop(context),
           icon: const Icon(
@@ -682,88 +877,59 @@ class _MealsScreenState extends State<MealsScreen> {
         ),
         centerTitle: true,
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 25),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            buildHeader(),
-            const SizedBox(height: 20),
+      body: StreamBuilder<List<Map<String, dynamic>>>(
+        stream: mealStream,
+        builder: (context, snapshot) {
+          if (snapshot.hasError) {
+            return Center(
+              child: Text(
+                'Error: ${snapshot.error}',
+                style: const TextStyle(color: Colors.white),
+              ),
+            );
+          }
 
-            buildMonthSelector(),
-            const SizedBox(height: 13),
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(
+              child: CircularProgressIndicator(
+                color: AppColors.primary,
+              ),
+            );
+          }
 
-            buildDateSelector(),
-            const SizedBox(height: 13),
+          dailyRecords = {};
 
-            buildEntryStatus(),
-            const SizedBox(height: 20),
+          for (final record in snapshot.data ?? []) {
+            final uid = record['uid']?.toString() ?? '';
 
-            buildSummary(),
-            const SizedBox(height: 24),
+            if (uid.isEmpty) continue;
 
-            Row(
-              children: [
-                const Expanded(
-                  child: Text(
-                    'Member Meal Entries',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                    ),
+            dailyRecords[uid] = {
+              'Breakfast': (record['Breakfast'] as num?)?.toInt() ?? 0,
+              'Lunch': (record['Lunch'] as num?)?.toInt() ?? 0,
+              'Dinner': (record['Dinner'] as num?)?.toInt() ?? 0,
+            };
+          }
+
+          return FutureBuilder<String>(
+            future: roleFuture,
+            builder: (context, roleSnapshot) {
+              if (roleSnapshot.hasData) {
+                currentUserRole = roleSnapshot.data!.toLowerCase();
+              }
+
+              if (roleSnapshot.connectionState == ConnectionState.waiting) {
+                return const Center(
+                  child: CircularProgressIndicator(
+                    color: AppColors.primary,
                   ),
-                ),
-                Text(
-                  '${widget.members.length} Members',
-                  style: const TextStyle(
-                    color: AppColors.secondaryText,
-                    fontSize: 12,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 13),
+                );
+              }
 
-            if (widget.members.isEmpty)
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(25),
-                decoration: BoxDecoration(
-                  color: AppColors.card,
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: const Column(
-                  children: [
-                    Icon(
-                      Icons.people_outline,
-                      color: AppColors.secondaryText,
-                      size: 35,
-                    ),
-                    SizedBox(height: 10),
-                    Text(
-                      'No Members Found',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    SizedBox(height: 5),
-                    Text(
-                      'Add members from the Member List first.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: AppColors.secondaryText,
-                        fontSize: 12,
-                      ),
-                    ),
-                  ],
-                ),
-              )
-            else
-              ...widget.members.map(buildMemberCard),
-          ],
-        ),
+              return buildMealBody();
+            },
+          );
+        },
       ),
     );
   }

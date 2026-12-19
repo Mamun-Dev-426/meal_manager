@@ -24,6 +24,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
   final TextEditingController pinController =
   TextEditingController();
 
+  // Owner Information Controllers
+  final TextEditingController ownerNameController =
+  TextEditingController();
+
+  final TextEditingController ownerNumberController =
+  TextEditingController();
+
+  final TextEditingController ownerRoomController =
+  TextEditingController();
+
   String get userEmail =>
       authService.currentUser?.email ?? 'No email available';
 
@@ -60,6 +70,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
   void dispose() {
     houseController.dispose();
     pinController.dispose();
+    ownerNameController.dispose();
+    ownerNumberController.dispose();
+    ownerRoomController.dispose();
+
     super.dispose();
   }
 
@@ -68,7 +82,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(message),
-        backgroundColor: AppColors.card,
+        backgroundColor: AppColors.white,
         behavior: SnackBarBehavior.floating,
       ),
     );
@@ -77,6 +91,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
   // Create House Dialog
   void showCreateHouseDialog() {
     houseController.clear();
+    ownerNameController.clear();
+    ownerNumberController.clear();
+    ownerRoomController.clear();
 
     showDialog(
       context: context,
@@ -98,10 +115,46 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   fontWeight: FontWeight.bold,
                 ),
               ),
-              content: customTextField(
-                controller: houseController,
-                hint: 'Enter House Name',
-                icon: Icons.home_outlined,
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    // Owner Name
+                    customTextField(
+                      controller: ownerNameController,
+                      hint: 'Enter Owner Name',
+                      icon: Icons.person_outline,
+                    ),
+
+                    const SizedBox(height: 12),
+
+                    // Owner Number
+                    customTextField(
+                      controller: ownerNumberController,
+                      hint: 'Enter Number',
+                      icon: Icons.phone_outlined,
+                      keyboardType: TextInputType.phone,
+                    ),
+
+                    const SizedBox(height: 12),
+
+                    // Owner Room / Student ID
+                    customTextField(
+                      controller: ownerRoomController,
+                      hint: 'Room No Or Student ID',
+                      icon: Icons.meeting_room_outlined,
+                    ),
+
+                    const SizedBox(height: 12),
+
+                    // House Name
+                    customTextField(
+                      controller: houseController,
+                      hint: 'Enter House Name',
+                      icon: Icons.home_outlined,
+                    ),
+                  ],
+                ),
               ),
               actions: [
                 TextButton(
@@ -115,6 +168,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     style: TextStyle(color: Colors.white70),
                   ),
                 ),
+
                 ElevatedButton(
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppColors.primary,
@@ -123,11 +177,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   onPressed: isLoading
                       ? null
                       : () async {
+                    final ownerName =
+                    ownerNameController.text.trim();
+
+                    final ownerNumber =
+                    ownerNumberController.text.trim();
+
+                    final ownerRoom =
+                    ownerRoomController.text.trim();
+
                     final houseName =
                     houseController.text.trim();
 
-                    if (houseName.isEmpty) {
-                      showMessage('Please enter house name');
+                    if (ownerName.isEmpty ||
+                        ownerNumber.isEmpty ||
+                        ownerRoom.isEmpty ||
+                        houseName.isEmpty) {
+                      showMessage('Please fill in all fields');
                       return;
                     }
 
@@ -139,6 +205,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       final result =
                       await houseService.createHouse(
                         houseName: houseName,
+                        ownerName: ownerName,
+                        ownerNumber: ownerNumber,
+                        ownerRoom: ownerRoom,
                       );
 
                       if (!mounted) return;
@@ -152,7 +221,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     } catch (e) {
                       if (!mounted) return;
 
-                      Navigator.pop(dialogContext);
+                      setDialogState(() {
+                        isLoading = false;
+                      });
 
                       showMessage(
                         e.toString().replaceFirst(
@@ -171,7 +242,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       color: Colors.black,
                     ),
                   )
-                      : const Text('Create'),
+                      : const Text('Create House'),
                 ),
               ],
             );
@@ -329,7 +400,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     });
 
                     try {
-                      final result =
                       await houseService.joinHouse(
                         housePin: pin,
                       );
@@ -339,9 +409,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       Navigator.pop(dialogContext);
 
                       showMessage(
-                        'Successfully joined ${result['houseName']}!',
+                        'Successfully joined the house!',
                       );
                     } catch (e) {
+                      if (!mounted) return;
+
                       setDialogState(() {
                         isLoading = false;
                       });
@@ -442,6 +514,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     required TextEditingController controller,
     required String hint,
     required IconData icon,
+    TextInputType keyboardType = TextInputType.text,
   }) {
     final isPinField = controller == pinController;
 
@@ -449,7 +522,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       controller: controller,
       keyboardType: isPinField
           ? TextInputType.number
-          : TextInputType.text,
+          : keyboardType,
       maxLength: isPinField ? 8 : null,
       style: const TextStyle(
         color: Colors.white,
