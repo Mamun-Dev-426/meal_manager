@@ -179,7 +179,7 @@ class _LoginScreenState extends State<LoginScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const SizedBox(height: 73),
+              SizedBox(height: MediaQuery.sizeOf(context).height * 0.04),
 
               // App Logo
               const Center(

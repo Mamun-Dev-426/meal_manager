@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:meal_manager/screen/Meal_Screen/meal_screen.dart';
 
 import '../../constants/app_colour.dart';
+import '../../constants/responsive.dart';
 import '../../service/auth_service.dart';
 import '../../service/house_service.dart';
 import '../Add_membar/add_membar_screen.dart';
@@ -106,18 +107,20 @@ class _HomeScreenState extends State<HomeScreen> {
     required String subtitle,
   }) {
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(17),
       decoration: BoxDecoration(
-        color: AppColors.card,
-        borderRadius: BorderRadius.circular(18),
+        gradient: AppColors.cardGradient,
+        borderRadius: BorderRadius.circular(21),
         border: Border.all(
-          color: AppColors.primary.withValues(alpha: 0.45),
+          color: AppColors.primary.withValues(alpha: 0.20),
+          width: 1,
         ),
         boxShadow: [
           BoxShadow(
-            color: AppColors.primary.withValues(alpha: 0.04),
-            blurRadius: 12,
-            offset: const Offset(0, 5),
+            color: AppColors.primary.withValues(alpha: 0.05),
+            blurRadius: 18,
+            spreadRadius: 1,
+            offset: const Offset(0, 7),
           ),
         ],
       ),
@@ -129,11 +132,14 @@ class _HomeScreenState extends State<HomeScreen> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Container(
-                height: 42,
-                width: 42,
+                height: 44,
+                width: 44,
                 decoration: BoxDecoration(
                   color: AppColors.primary.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(13),
+                  border: Border.all(
+                    color: AppColors.primary.withValues(alpha: 0.2),
+                  ),
                 ),
                 child: Icon(
                   icon,
@@ -141,10 +147,17 @@ class _HomeScreenState extends State<HomeScreen> {
                   size: 22,
                 ),
               ),
-              Icon(
-                Icons.trending_up_rounded,
-                color: AppColors.primary.withValues(alpha: 0.5),
-                size: 19,
+              Container(
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  color: AppColors.primary.withValues(alpha: 0.08),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  Icons.trending_up_rounded,
+                  color: AppColors.primary,
+                  size: 16,
+                ),
               ),
             ],
           ),
@@ -152,19 +165,26 @@ class _HomeScreenState extends State<HomeScreen> {
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                value,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 23,
-                  fontWeight: FontWeight.bold,
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  value,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 23,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.3,
+                  ),
                 ),
               ),
               const SizedBox(height: 5),
               Text(
                 title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
-                  color: AppColors.secondaryText,
+                  color: AppColors.white,
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
                 ),
@@ -172,8 +192,10 @@ class _HomeScreenState extends State<HomeScreen> {
               const SizedBox(height: 3),
               Text(
                 subtitle,
-                style: TextStyle(
-                  color: AppColors.secondaryText.withValues(alpha: 0.7),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: AppColors.secondaryText,
                   fontSize: 10,
                 ),
               ),
@@ -272,48 +294,54 @@ class _HomeScreenState extends State<HomeScreen> {
     final canDelete = currentUserRole == 'owner' && !isOwner;
 
     return Container(
-      margin: const EdgeInsets.only(bottom: 14),
+      margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppColors.card,
-        borderRadius: BorderRadius.circular(14),
+        gradient: AppColors.cardGradient,
+        borderRadius: BorderRadius.circular(19),
         border: Border.all(
           color: isOwner
-              ? AppColors.primary.withValues(alpha: 0.69)
-              : AppColors.primary.withValues(alpha: 0.69),
+              ? AppColors.primary.withValues(alpha: 0.45)
+              : AppColors.border,
+          width: 1.2,
         ),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.15),
-            blurRadius: 12,
-            offset: const Offset(0, 5),
+            color: Colors.black.withValues(alpha: 0.2),
+            blurRadius: 16,
+            offset: const Offset(0, 6),
           ),
         ],
       ),
       child: Row(
         children: [
           Container(
-            height: 54,
-            width: 54,
+            height: 52,
+            width: 52,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               gradient: LinearGradient(
-                colors: [
-                  Colors.cyanAccent.withValues(alpha: 0.28),
-                  Colors.cyanAccent.withValues(alpha: 0.08),
+                colors: isOwner
+                    ? [
+                  AppColors.primary.withValues(alpha: 0.3),
+                  AppColors.primary.withValues(alpha: 0.08),
+                ]
+                    : [
+                  Colors.cyanAccent.withValues(alpha: 0.25),
+                  Colors.cyanAccent.withValues(alpha: 0.05),
                 ],
               ),
               border: Border.all(
-                color: Colors.cyanAccent.withValues(alpha: 0.5),
-                width: 1.3,
+                color: isOwner ? AppColors.primary : Colors.cyanAccent,
+                width: 1.5,
               ),
             ),
             alignment: Alignment.center,
             child: Text(
               name.isNotEmpty ? name[0].toUpperCase() : '?',
-              style: const TextStyle(
-                color: Colors.cyanAccent,
-                fontSize: 22,
+              style: TextStyle(
+                color: isOwner ? AppColors.primary : Colors.cyanAccent,
+                fontSize: 20,
                 fontWeight: FontWeight.bold,
               ),
             ),
@@ -387,7 +415,6 @@ class _HomeScreenState extends State<HomeScreen> {
                   ],
                 ),
 
-                // Room / ID - Owner and Member
                 if (room.isNotEmpty) ...[
                   const SizedBox(height: 6),
                   Row(
@@ -442,12 +469,10 @@ class _HomeScreenState extends State<HomeScreen> {
     return StreamBuilder<List<Map<String, String>>>(
       stream: membersStream,
       builder: (context, snapshot) {
-        // Copy the list before sorting
         final members = List<Map<String, String>>.from(
           snapshot.data ?? [],
         );
 
-        // Always keep Owner at the top
         sortMembers(members);
 
         return Scaffold(
@@ -455,7 +480,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
           appBar: AppBar(
             backgroundColor: AppColors.background,
+            surfaceTintColor: Colors.transparent,
             elevation: 0,
+            titleSpacing: 20,
             title: const Text(
               'Meal Manager',
               style: TextStyle(
@@ -481,17 +508,90 @@ class _HomeScreenState extends State<HomeScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                // Welcome Header
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(19),
+                  decoration: BoxDecoration(
+                    gradient: AppColors.primaryGradient,
+                    borderRadius: BorderRadius.circular(22),
+                    boxShadow: [
+                      BoxShadow(
+                        color: AppColors.primary.withValues(alpha: 0.20),
+                        blurRadius: 18,
+                        offset: const Offset(0, 7),
+                      ),
+                    ],
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'WELCOME BACK',
+                              style: TextStyle(
+                                color: Colors.white70,
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 1.5,
+                              ),
+                            ),
+                            const SizedBox(height: 7),
+                            const Text(
+                              'Manage your mess,\nwith ease.',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 21,
+                                height: 1.2,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            const SizedBox(height: 9),
+                            Text(
+                              'Your monthly overview is here',
+                              style: TextStyle(
+                                color: Colors.white.withValues(alpha: 0.78),
+                                fontSize: 11,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Container(
+                        height: 65,
+                        width: 65,
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.16),
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.22),
+                          ),
+                        ),
+                        child: const Icon(
+                          Icons.home_work_rounded,
+                          color: Colors.white,
+                          size: 31,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+                const SizedBox(height: 20),
+
                 // Month Selector
                 Container(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 12,
+                    horizontal: 10,
+                    vertical: 7,
                   ),
                   decoration: BoxDecoration(
-                    color: AppColors.card,
-                    borderRadius: BorderRadius.circular(14),
+                    gradient: AppColors.cardGradient,
+                    borderRadius: BorderRadius.circular(17),
                     border: Border.all(
-                      color: AppColors.secondaryText.withValues(alpha: 0.15),
+                      color: AppColors.border.withValues(alpha: 0.8),
                     ),
                   ),
                   child: Row(
@@ -532,8 +632,9 @@ class _HomeScreenState extends State<HomeScreen> {
                   'Dashboard',
                   style: TextStyle(
                     color: Colors.white,
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
+                    fontSize: 19,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.2,
                   ),
                 ),
 
@@ -546,7 +647,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   physics: const NeverScrollableScrollPhysics(),
                   crossAxisSpacing: 13,
                   mainAxisSpacing: 15,
-                  childAspectRatio: 1.02,
+                  childAspectRatio: Responsive.dashboardAspectRatio(context),
                   children: [
                     summaryCard(
                       title: 'Total Meal',
@@ -597,13 +698,21 @@ class _HomeScreenState extends State<HomeScreen> {
                       refreshMembers();
                     },
                     icon: const Icon(Icons.group_add_rounded),
-                    label: const Text('Join House'),
+                    label: const Text(
+                      'Join House',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 14,
+                      ),
+                    ),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppColors.primary,
                       foregroundColor: Colors.black,
-                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      elevation: 3,
+                      shadowColor: AppColors.primary.withValues(alpha: 0.3),
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: BorderRadius.circular(15),
                       ),
                     ),
                   ),
@@ -616,8 +725,9 @@ class _HomeScreenState extends State<HomeScreen> {
                   'Member List',
                   style: TextStyle(
                     color: Colors.white,
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
+                    fontSize: 19,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.2,
                   ),
                 ),
 
@@ -668,9 +778,16 @@ class _HomeScreenState extends State<HomeScreen> {
           // Bottom Navigation
           bottomNavigationBar: BottomNavigationBar(
             backgroundColor: AppColors.card,
+            elevation: 12,
             selectedItemColor: AppColors.primary,
             unselectedItemColor: AppColors.secondaryText,
             type: BottomNavigationBarType.fixed,
+            selectedFontSize: 11,
+            unselectedFontSize: 10,
+            showUnselectedLabels: true,
+            selectedLabelStyle: const TextStyle(
+              fontWeight: FontWeight.w700,
+            ),
             currentIndex: 0,
             onTap: (index) {
               if (index == 0) return;

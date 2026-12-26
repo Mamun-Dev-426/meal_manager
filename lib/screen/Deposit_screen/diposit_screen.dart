@@ -304,15 +304,15 @@ class _DepositScreenState extends State<DepositScreen> {
       margin: const EdgeInsets.only(bottom: 14),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppColors.card,
-        borderRadius: BorderRadius.circular(18),
+        gradient: AppColors.cardGradient,
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: AppColors.primary.withOpacity(0.16),
-          width: 1,
+          color: AppColors.primary.withValues(alpha: 0.22),
+          width: 1.1,
         ),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.15),
+            color: Colors.black.withValues(alpha: 0.2),
             blurRadius: 10,
             offset: const Offset(0, 4),
           ),
@@ -322,16 +322,19 @@ class _DepositScreenState extends State<DepositScreen> {
         children: [
           // Deposit Icon
           Container(
-            height: 52,
-            width: 52,
+            height: 50,
+            width: 50,
             decoration: BoxDecoration(
-              color: AppColors.primary.withOpacity(0.12),
-              borderRadius: BorderRadius.circular(15),
+              color: AppColors.primary.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: AppColors.primary.withValues(alpha: 0.2),
+              ),
             ),
             child: const Icon(
               Icons.account_balance_wallet_outlined,
               color: AppColors.primary,
-              size: 26,
+              size: 24,
             ),
           ),
 
@@ -390,15 +393,18 @@ class _DepositScreenState extends State<DepositScreen> {
                   vertical: 7,
                 ),
                 decoration: BoxDecoration(
-                  color: AppColors.primary.withOpacity(0.10),
+                  color: AppColors.primary.withValues(alpha: 0.10),
                   borderRadius: BorderRadius.circular(9),
                 ),
-                child: Text(
-                  '+ ৳${amount.toStringAsFixed(2)}',
-                  style: const TextStyle(
-                    color: AppColors.primary,
-                    fontSize: 14,
-                    fontWeight: FontWeight.bold,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    '+ ৳${amount.toStringAsFixed(2)}',
+                    style: const TextStyle(
+                      color: AppColors.primary,
+                      fontSize: 14,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                 ),
               ),
@@ -412,7 +418,7 @@ class _DepositScreenState extends State<DepositScreen> {
                   child: Container(
                     padding: const EdgeInsets.all(7),
                     decoration: BoxDecoration(
-                      color: Colors.redAccent.withOpacity(0.10),
+                      color: Colors.redAccent.withValues(alpha: 0.10),
                       borderRadius: BorderRadius.circular(9),
                     ),
                     child: const Icon(
@@ -621,31 +627,46 @@ class _DepositScreenState extends State<DepositScreen> {
                   // Total Deposit Card
                   Container(
                     width: double.infinity,
-                    padding: const EdgeInsets.all(22),
+                    padding: const EdgeInsets.all(20),
                     decoration: BoxDecoration(
-                      color: AppColors.card,
+                      gradient: AppColors.cardGradient,
                       borderRadius: BorderRadius.circular(18),
                       border: Border.all(
-                        color: AppColors.primary.withOpacity(0.5),
+                        color: AppColors.primary.withValues(alpha: 0.35),
+                        width: 1.3,
                       ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: AppColors.primary.withValues(alpha: 0.06),
+                          blurRadius: 15,
+                          offset: const Offset(0, 5),
+                        ),
+                      ],
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Row(
+                        Row(
                           children: [
-                            Icon(
-                              Icons.account_balance_wallet,
-                              color: AppColors.primary,
+                            Container(
+                              padding: const EdgeInsets.all(8),
+                              decoration: BoxDecoration(
+                                color: AppColors.primary.withValues(alpha: 0.12),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: const Icon(
+                                Icons.account_balance_wallet_outlined,
+                                color: AppColors.primary,
+                                size: 20,
+                              ),
                             ),
-
-                            SizedBox(width: 10),
-
-                            Text(
+                            const SizedBox(width: 10),
+                            const Text(
                               'Total Deposit',
                               style: TextStyle(
                                 color: AppColors.secondaryText,
                                 fontSize: 14,
+                                fontWeight: FontWeight.w600,
                               ),
                             ),
                           ],
@@ -653,12 +674,16 @@ class _DepositScreenState extends State<DepositScreen> {
 
                         const SizedBox(height: 15),
 
-                        Text(
-                          '৳${totalDeposit.toStringAsFixed(2)}',
-                          style: const TextStyle(
-                            color: AppColors.primary,
-                            fontSize: 30,
-                            fontWeight: FontWeight.bold,
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            '৳${totalDeposit.toStringAsFixed(2)}',
+                            style: const TextStyle(
+                              color: AppColors.primary,
+                              fontSize: 30,
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
                         ),
                       ],

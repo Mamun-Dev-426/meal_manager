@@ -314,9 +314,19 @@ class _BazarScreenState extends State<BazarScreen> {
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(15),
       decoration: BoxDecoration(
-        border: Border.all(color: AppColors.primary.withValues(alpha: 0.45)),
-        color: AppColors.card,
-        borderRadius: BorderRadius.circular(13),
+        gradient: AppColors.cardGradient,
+        borderRadius: BorderRadius.circular(15),
+        border: Border.all(
+          color: AppColors.primary.withValues(alpha: 0.22),
+          width: 1.1,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.2),
+            blurRadius: 8,
+            offset: const Offset(0, 3),
+          ),
+        ],
       ),
       child: Row(
         children: [
@@ -324,11 +334,15 @@ class _BazarScreenState extends State<BazarScreen> {
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
               color: AppColors.primary.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: AppColors.primary.withValues(alpha: 0.2),
+              ),
             ),
             child: const Icon(
               Icons.shopping_basket_outlined,
               color: AppColors.primary,
+              size: 22,
             ),
           ),
 
@@ -340,6 +354,8 @@ class _BazarScreenState extends State<BazarScreen> {
               children: [
                 Text(
                   item['description']?.toString() ?? '',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     color: AppColors.white,
                     fontSize: 15,
@@ -360,12 +376,17 @@ class _BazarScreenState extends State<BazarScreen> {
             ),
           ),
 
-          Text(
-            '৳ ${amount.toStringAsFixed(2)}',
-            style: const TextStyle(
-              color: AppColors.primary,
-              fontSize: 15,
-              fontWeight: FontWeight.bold,
+          const SizedBox(width: 8),
+
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              '৳ ${amount.toStringAsFixed(2)}',
+              style: const TextStyle(
+                color: AppColors.primary,
+                fontSize: 15,
+                fontWeight: FontWeight.bold,
+              ),
             ),
           ),
 
@@ -478,29 +499,46 @@ class _BazarScreenState extends State<BazarScreen> {
                 // Total Bazar Card
                 Container(
                   width: double.infinity,
-                  padding: const EdgeInsets.all(16),
+                  padding: const EdgeInsets.all(18),
                   decoration: BoxDecoration(
-                    color: AppColors.card,
-                    borderRadius: BorderRadius.circular(15),
+                    gradient: AppColors.cardGradient,
+                    borderRadius: BorderRadius.circular(18),
                     border: Border.all(
-                      color: AppColors.primary.withValues(alpha: 0.25),
+                      color: AppColors.primary.withValues(alpha: 0.35),
+                      width: 1.3,
                     ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: AppColors.primary.withValues(alpha: 0.06),
+                        blurRadius: 15,
+                        offset: const Offset(0, 5),
+                      ),
+                    ],
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Row(
+                      Row(
                         children: [
-                          Icon(
-                            Icons.shopping_basket_outlined,
-                            color: AppColors.primary,
+                          Container(
+                            padding: const EdgeInsets.all(8),
+                            decoration: BoxDecoration(
+                              color: AppColors.primary.withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: const Icon(
+                              Icons.shopping_basket_outlined,
+                              color: AppColors.primary,
+                              size: 20,
+                            ),
                           ),
-                          SizedBox(width: 9),
-                          Text(
+                          const SizedBox(width: 10),
+                          const Text(
                             'Total Bazar',
                             style: TextStyle(
                               color: AppColors.secondaryText,
                               fontSize: 14,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
                         ],
@@ -508,12 +546,16 @@ class _BazarScreenState extends State<BazarScreen> {
 
                       const SizedBox(height: 12),
 
-                      Text(
-                        '৳ ${totalBazar.toStringAsFixed(2)}',
-                        style: const TextStyle(
-                          color: AppColors.primary,
-                          fontSize: 28,
-                          fontWeight: FontWeight.bold,
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          '৳ ${totalBazar.toStringAsFixed(2)}',
+                          style: const TextStyle(
+                            color: AppColors.primary,
+                            fontSize: 28,
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
                       ),
                     ],

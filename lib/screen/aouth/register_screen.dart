@@ -165,7 +165,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const SizedBox(height: 20),
+              SizedBox(height: MediaQuery.sizeOf(context).height * 0.02),
 
               const Center(
                 child: Icon(

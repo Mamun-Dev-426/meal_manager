@@ -74,13 +74,14 @@ class _ForgotPasswordScreenState
         elevation: 0,
         title: const Text('Forgot Password'),
       ),
-      body: SingleChildScrollView(
-        child: Padding(
-          padding: const EdgeInsets.all(22),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const SizedBox(height: 50),
+      body: SafeArea(
+        child: SingleChildScrollView(
+          child: Padding(
+            padding: const EdgeInsets.all(22),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(height: MediaQuery.sizeOf(context).height * 0.03),
         
               Center(
                 child: const Icon(
@@ -180,6 +181,7 @@ class _ForgotPasswordScreenState
           ),
         ),
       ),
+    ),
     );
   }
 }

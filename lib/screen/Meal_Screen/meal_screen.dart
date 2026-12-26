@@ -410,17 +410,18 @@ class _MealsScreenState extends State<MealsScreen> {
 
   Widget buildSummary() {
     return Container(
-      padding: const EdgeInsets.all(17),
+      padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: AppColors.card,
-        borderRadius: BorderRadius.circular(18),
+        gradient: AppColors.cardGradient,
+        borderRadius: BorderRadius.circular(20),
         border: Border.all(
-          color: AppColors.primary.withValues(alpha: 0.20),
+          color: AppColors.primary.withValues(alpha: 0.28),
+          width: 1.2,
         ),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.12),
-            blurRadius: 14,
+            color: Colors.black.withValues(alpha: 0.2),
+            blurRadius: 15,
             offset: const Offset(0, 5),
           ),
         ],
@@ -453,12 +454,15 @@ class _MealsScreenState extends State<MealsScreen> {
                   ),
                 ),
               ),
-              Text(
-                '$totalMeals',
-                style: const TextStyle(
-                  color: AppColors.primary,
-                  fontSize: 30,
-                  fontWeight: FontWeight.bold,
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  '$totalMeals',
+                  style: const TextStyle(
+                    color: AppColors.primary,
+                    fontSize: 30,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
               ),
             ],
@@ -527,12 +531,15 @@ class _MealsScreenState extends State<MealsScreen> {
             ),
           ),
           const SizedBox(height: 7),
-          Text(
-            '$count',
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 21,
-              fontWeight: FontWeight.bold,
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              '$count',
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 21,
+                fontWeight: FontWeight.bold,
+              ),
             ),
           ),
         ],
@@ -550,14 +557,15 @@ class _MealsScreenState extends State<MealsScreen> {
       margin: const EdgeInsets.only(bottom: 13),
       padding: const EdgeInsets.all(15),
       decoration: BoxDecoration(
-        color: AppColors.card,
-        borderRadius: BorderRadius.circular(17),
+        gradient: AppColors.cardGradient,
+        borderRadius: BorderRadius.circular(18),
         border: Border.all(
-          color: AppColors.secondaryText.withValues(alpha: 0.13),
+          color: AppColors.primary.withValues(alpha: 0.18),
+          width: 1.1,
         ),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.10),
+            color: Colors.black.withValues(alpha: 0.15),
             blurRadius: 10,
             offset: const Offset(0, 4),
           ),
@@ -681,6 +689,8 @@ class _MealsScreenState extends State<MealsScreen> {
           Text(
             type,
             textAlign: TextAlign.center,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: const TextStyle(
               color: AppColors.secondaryText,
               fontSize: 10,
@@ -697,7 +707,7 @@ class _MealsScreenState extends State<MealsScreen> {
                   onTap: () => updateMeal(member, type, -1),
                   enabled: count > 0 && !isUpdating,
                 ),
-              if (isOwner) const SizedBox(width: 5),
+              if (isOwner) const SizedBox(width: 3),
               isUpdating
                   ? const SizedBox(
                 height: 17,
@@ -707,15 +717,20 @@ class _MealsScreenState extends State<MealsScreen> {
                   color: AppColors.primary,
                 ),
               )
-                  : Text(
-                '$count',
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 17,
-                  fontWeight: FontWeight.bold,
+                  : Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    '$count',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 17,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
                 ),
               ),
-              if (isOwner) const SizedBox(width: 5),
+              if (isOwner) const SizedBox(width: 3),
               if (isOwner)
                 counterButton(
                   icon: Icons.add_rounded,

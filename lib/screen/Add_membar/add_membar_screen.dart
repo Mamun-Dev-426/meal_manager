@@ -374,6 +374,8 @@ class _MembersScreenState extends State<MembersScreen> {
                   children: [
                     Text(
                       name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         color: Colors.white,
                         fontSize: 15,
@@ -544,12 +546,16 @@ class _MembersScreenState extends State<MembersScreen> {
 
                     const SizedBox(height: 10),
 
-                    Text(
-                      '${members.length}',
-                      style: const TextStyle(
-                        color: AppColors.primary,
-                        fontSize: 30,
-                        fontWeight: FontWeight.bold,
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        '${members.length}',
+                        style: const TextStyle(
+                          color: AppColors.primary,
+                          fontSize: 30,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                     ),
                   ],

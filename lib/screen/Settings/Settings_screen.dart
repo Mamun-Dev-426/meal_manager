@@ -212,7 +212,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
                       if (!mounted) return;
 
-                      Navigator.pop(dialogContext);
+                      if (dialogContext.mounted) {
+                        Navigator.pop(dialogContext);
+                      }
 
                       showHousePinDialog(
                         result['houseName']!,
@@ -406,7 +408,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
                       if (!mounted) return;
 
-                      Navigator.pop(dialogContext);
+                      if (dialogContext.mounted) {
+                        Navigator.pop(dialogContext);
+                      }
 
                       showMessage(
                         'Successfully joined the house!',
